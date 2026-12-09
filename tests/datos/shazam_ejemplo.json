@@ -1,0 +1,76 @@
+{
+  "matches": [
+    {"id": "339049268", "offset": 4.123, "timeskew": 0.0001, "frequencyskew": 0.0002}
+  ],
+  "timestamp": 1735689600000,
+  "timezone": "America/Santiago",
+  "track": {
+    "layout": "5",
+    "type": "MUSIC",
+    "key": "40333609",
+    "title": "Bohemian Rhapsody",
+    "subtitle": "Queen",
+    "images": {
+      "background": "https://images.shazam.com/coverart/fondo.jpg",
+      "coverart": "https://images.shazam.com/coverart/400x400.jpg",
+      "coverarthq": "https://images.shazam.com/coverart/800x800.jpg"
+    },
+    "share": {
+      "subject": "Bohemian Rhapsody - Queen",
+      "href": "https://www.shazam.com/track/40333609/bohemian-rhapsody",
+      "image": "https://images.shazam.com/coverart/400x400.jpg"
+    },
+    "hub": {
+      "type": "APPLEMUSIC",
+      "displayname": "APPLE MUSIC",
+      "explicit": false,
+      "options": [
+        {
+          "caption": "ABRIR",
+          "actions": [
+            {"name": "hub:applemusic:deeplink", "type": "applemusicopen",
+             "uri": "https://music.apple.com/cl/album/bohemian-rhapsody/1440806041"}
+          ]
+        }
+      ],
+      "providers": [
+        {
+          "type": "SPOTIFY",
+          "caption": "Abrir en Spotify",
+          "actions": [
+            {"name": "hub:spotify:searchdeeplink", "type": "uri",
+             "uri": "spotify:search:Bohemian%20Rhapsody"},
+            {"name": "hub:spotify:searchdeeplink", "type": "uri",
+             "uri": "https://open.spotify.com/search/Bohemian%20Rhapsody"}
+          ]
+        },
+        {
+          "type": "DEEZER",
+          "caption": "Abrir en Deezer",
+          "actions": [
+            {"name": "hub:deezer:deeplink", "type": "uri",
+             "uri": "https://www.deezer.com/track/12345"}
+          ]
+        }
+      ]
+    },
+    "sections": [
+      {
+        "type": "SONG",
+        "tabname": "song",
+        "metadata": [
+          {"title": "Album", "text": "A Night at the Opera", "tab": "song"},
+          {"title": "Label", "text": "Hollywood Records", "tab": "song"},
+          {"title": "Released", "text": "1975", "tab": "song"}
+        ]
+      },
+      {"type": "VIDEO", "tabname": "video"},
+      {"type": "RELATED", "tabname": "related"}
+    ],
+    "url": "https://www.shazam.com/track/40333609/bohemian-rhapsody",
+    "artists": [{"id": "43328183", "adamid": "3296287"}],
+    "isrc": "GBUM71029604",
+    "genres": {"primary": "Rock"},
+    "albumadamid": "1440806041"
+  }
+}

@@ -1,0 +1,76 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# --- Entornos virtuales (venv / uv / conda) ---
+.venv/
+venv/
+ENV/
+env/
+
+# --- Secretos y variables de entorno ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# --- RAG: Bases de datos vectoriales e índices ---
+chroma/
+chroma_db/
+.chroma/
+qdrant_storage/
+faiss_index/
+lancedb/
+*.faiss
+*.pkl
+*.sqlite3
+*.db
+
+# --- Documentos locales, caché y modelos ---
+# (Descomenta 'data/' o 'docs/' si contienen archivos privados o pesados)
+# data/
+# docs/
+# documents/
+models/
+*.gguf
+*.bin
+*.safetensors
+.cache/
+.huggingface/
+
+# --- Logs y testing ---
+logs/
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Editores y sistema operativo ---
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

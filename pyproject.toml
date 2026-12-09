@@ -1,0 +1,19 @@
+[project]
+name = "identificador-musical"
+version = "0.1.0"
+description = "Identificador de musica de fondo en videos"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "audioop-lts>=0.2.2",
+    "demucs>=4.0.1",
+    "pyside6>=6.11.2",
+    "shazamio>=0.8.1",
+    "torch>=2.14.0",
+    "yt-dlp>=2026.8.19",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

@@ -1,0 +1,127 @@
+# identificador_musical
+
+Identifica la musica de fondo de un video, tipicamente un Short de
+YouTube, cuando una persona habla encima de la pista y eso impide que
+Shazam la reconozca de forma directa.
+
+## Como trabaja
+
+El analisis es escalonado, de menor a mayor costo, y se detiene en cuanto
+una etapa resuelve la identificacion:
+
+1. **Ficha musical del video.** yt-dlp expone los campos que YouTube
+   completa cuando su sistema de derechos reconoce la cancion. Si estan,
+   no se descarga ni se procesa nada.
+2. **Audio original.** Se trocea en ventanas solapadas y se consultan a
+   Shazam. Si el hablante deja pausas, aqui ya suele haber coincidencia.
+3. **Pista instrumental.** Demucs separa voz e instrumental
+   (`--two-stems=vocals`) y se reintenta sobre el stem `no_vocals`.
+4. **Pista de voces.** Si la cancion de fondo es cantada, su melodia
+   principal quedo en el stem `vocals` junto con la voz del hablante, de
+   modo que tambien se consulta.
+
+Los resultados de todas las ventanas se agrupan por pista, se deduplican y
+se ordenan por numero de ventanas coincidentes.
+
+El muestreo es por ventanas solapadas: 12 segundos de largo con paso de 6
+por defecto, de manera que cada instante del audio cae dentro de dos
+consultas distintas.
+
+## Requisitos
+
+- Python 3.13 y `uv`.
+- FFmpeg completo en el sistema (repositorio Packman en openSUSE).
+- Opcional: GPU con CUDA. Sin ella la separacion corre en CPU, mas lenta.
+- El modulo compartido `~/Desktop/Python/comun/yt_cookies.py`, que aporta
+  las cookies de sesion de YouTube. Sin el, YouTube responde 403 por SABR.
+
+## Instalacion
+
+```bash
+cd ~/Desktop/Python/identificador_musical
+uv sync
+```
+
+## Uso
+
+Interfaz grafica:
+
+```bash
+uv run gui.py
+```
+
+Consola:
+
+```bash
+uv run cli.py https://www.youtube.com/shorts/XXXXXXXXXXX
+uv run cli.py video.mp4 --ventana 20 --paso 5 --desde 30 --hasta 90
+uv run cli.py URL --json | jq '.pistas[0].pista.etiqueta'
+uv run cli.py --limpiar-cache todo
+```
+
+Codigos de salida: `0` identificado, `1` sin coincidencias o error
+previsto, `2` interrumpido, `3` error inesperado.
+
+## Opciones utiles
+
+| Opcion | Para que sirve |
+| --- | --- |
+| `--ventana` | Ventanas mas largas ayudan cuando la voz tapa casi todo. |
+| `--paso` | Un paso menor cubre mejor, a costa de mas consultas. |
+| `--desde` / `--hasta` | Analiza solo un tramo del video. |
+| `--max-ventanas` | Tope de consultas por etapa, repartidas por todo el tramo. |
+| `--forzar-separacion` | Separa desde el inicio, sin probar el audio original. |
+| `--cpu` | Evita la GPU en la separacion. |
+| `--sin-cache` | Vuelve a descargar y a separar. |
+
+## Archivos que crea
+
+- `~/.config/identificador_musical/config.toml`: configuracion, creada en
+  el primer arranque con los valores por defecto.
+- `~/.cache/identificador_musical/audio/`: audio descargado por video.
+- `~/.cache/identificador_musical/stems/`: separaciones por video y modelo.
+- `~/.cache/identificador_musical/registro/`: registro rotativo.
+
+La cache es lo que permite reintentar con otros parametros de ventana sin
+volver a descargar ni a separar. Se limpia desde el menu Herramientas de
+la ventana o con `--limpiar-cache`.
+
+## Estructura
+
+```
+nucleo/          logica, sin ninguna dependencia de PySide6
+  modelos.py     dataclasses, errores y tipos de progreso
+  config.py      rutas, TOML, cache, registro
+  descarga.py    yt-dlp, metadatos y ficha musical del video
+  audio.py       ffmpeg: duracion, normalizacion y ventanas
+  separacion.py  Demucs, eleccion de CUDA o CPU
+  reconocimiento.py  shazamio, parseo, agregacion y ranking
+  flujo.py       orquestacion de las cuatro etapas
+gui.py           ventana unica en PySide6
+cli.py           misma funcionalidad con argparse
+tests/           pruebas de las funciones puras, sin red
+```
+
+## Pruebas
+
+```bash
+uv run pytest
+```
+
+Cubren el calculo de ventanas, la agregacion y el ranking de
+coincidencias, el parseo de la respuesta de Shazam desde un JSON de
+ejemplo y la lectura de la ficha musical del video. Ninguna depende de la
+red.
+
+## Problemas frecuentes
+
+- **"No se encontro el modulo compartido de cookies"**: falta
+  `~/Desktop/Python/comun/yt_cookies.py` o su directorio no esta en
+  `PYTHONPATH`.
+- **"No se pudo leer la base de cookies de Firefox"**: Firefox bloquea su
+  base de datos mientras se ejecuta. Cierrelo, o exporte las cookies a
+  `~/.config/yt-dlp/cookies.txt`.
+- **"YouTube rechazo la sesion"**: las cookies caducaron. Vuelva a
+  exportarlas desde una sesion iniciada.
+- **Sin coincidencias**: pruebe con `--ventana 20`, con un `--paso` menor
+  o acotando el rango al tramo donde la musica se oye mas limpia.
