@@ -68,7 +68,7 @@ def entorno(tmp_path, monkeypatch):
             llamadas.append("demucs")
             return {"no_vocals": ruta, "vocals": ruta}
 
-        monkeypatch.setattr(descarga, "_opciones", lambda extra=None: {})
+        monkeypatch.setattr(descarga, "_opciones", lambda *_: {})
         monkeypatch.setattr(descarga.yt_dlp, "YoutubeDL", YDL)
         monkeypatch.setattr(descarga, "descargar_audio", lambda *_: ruta)
         monkeypatch.setattr(flujo, "reconocer_ventanas", reconocer)
@@ -164,7 +164,7 @@ def test_la_candidata_que_coincide_no_se_duplica():
 # -- Largo de la huella --------------------------------------------------
 
 def test_la_huella_cubre_la_ventana_entera():
-    assert segundos_de_huella([Ventana(0, 0.0, 12.0)]) == 12
+    assert segundos_de_huella([Ventana(0, 0.0, 10.0)]) == 10
     assert segundos_de_huella([Ventana(0, 0.0, 7.4)]) == 8
 
 

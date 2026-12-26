@@ -5,8 +5,7 @@ Responsabilidades: extraer el identificador, consultar los metadatos sin
 descargar, traer el audio a la cache y leer las pistas que el propio
 YouTube declara. No convierte ni recorta: de eso se ocupa audio.py.
 
-La autenticacion sale integra del modulo compartido comun/yt_cookies.py.
-Aqui no se duplica ni una linea de esa logica: todo diccionario de
+La autenticacion sale integra de yt_cookies.py: todo diccionario de
 opciones pasa por aplicar_cookies() antes de llegar a YoutubeDL.
 """
 
@@ -14,7 +13,6 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 import threading
 from collections.abc import Mapping
 from pathlib import Path
@@ -32,52 +30,37 @@ from .modelos import (
     Avance,
     Cancelado,
     ErrorCookies,
-    ErrorDependencia,
     ErrorVideo,
     FuncionProgreso,
     MetadatosVideo,
     Pista,
 )
+from .yt_cookies import ARCHIVO_COOKIES, NAVEGADORES, aplicar_cookies
 
 log = logging.getLogger(__name__)
 
-# El paquete 'comun' vive en ~/Desktop/Python, dos niveles por encima de la
-# raiz de este programa, y no esta instalado en el entorno.
-RAIZ_COMUN = Path(__file__).resolve().parents[2]
-RUTA_ESPERADA = RAIZ_COMUN / "comun" / "yt_cookies.py"
-
-if str(RAIZ_COMUN) not in sys.path:
-    sys.path.insert(0, str(RAIZ_COMUN))
-
-try:
-    from comun.yt_cookies import aplicar_cookies  # type: ignore[import-not-found]
-except ImportError as e:  # pragma: no cover - depende del entorno
-    _ERROR_IMPORTACION: ImportError | None = e
-    aplicar_cookies = None  # type: ignore[assignment]
-else:
-    _ERROR_IMPORTACION = None
-
-
-MENSAJE_SIN_MODULO = (
-    "No se encontro el modulo compartido de cookies.\n"
-    f"Se esperaba en: {RUTA_ESPERADA}\n"
-    "Sin el, YouTube responde 403 Forbidden por SABR. Restaure el archivo "
-    "o agregue su directorio a PYTHONPATH."
+MENSAJE_BLOQUEO = (
+    "No se pudieron leer las cookies de {navegador}.\n"
+    "Compruebe que esta instalado y que inicio sesion en YouTube con el. Si "
+    "esta abierto, cierrelo por completo y vuelva a intentarlo.\n"
+    "Tambien puede elegir otro navegador en Opciones (--navegador en "
+    "consola) o exportar las cookies a {archivo}.\n"
+    "Detalle: {detalle}"
 )
 
-MENSAJE_FIREFOX = (
-    "No se pudo leer la base de cookies de Firefox porque el navegador la "
-    "tiene bloqueada.\n"
-    "Cierre Firefox por completo y vuelva a intentarlo, o exporte las "
-    "cookies a ~/.config/yt-dlp/cookies.txt, que es la fuente que el modulo "
-    "compartido prefiere."
+MENSAJE_SESION = (
+    "YouTube exige una sesion valida para entregar este video.\n"
+    "Inicie sesion en YouTube con {navegador}, elija otro navegador en "
+    "Opciones (--navegador en consola), o exporte sus cookies a {archivo}.\n"
+    "Detalle: {detalle}"
 )
 
 MENSAJE_COOKIES_VENCIDAS = (
-    "YouTube rechazo la sesion. Lo habitual es que las cookies hayan "
-    "caducado.\n"
-    "Vuelva a exportarlas a ~/.config/yt-dlp/cookies.txt desde una sesion "
-    "iniciada."
+    "YouTube rechazo la sesion de {archivo}. Lo habitual es que las cookies "
+    "hayan caducado.\n"
+    "Vuelva a exportarlas desde una sesion iniciada, o borre el archivo para "
+    "usar la sesion del navegador.\n"
+    "Detalle: {detalle}"
 )
 
 EXTENSIONES_AUDIO = (".opus", ".webm", ".m4a", ".mp3", ".ogg", ".aac", ".wav", ".flac")
@@ -96,23 +79,19 @@ ESQUEMA = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 
 
 # --------------------------------------------------------------------------
-# Dependencia del modulo compartido
+# Opciones de yt-dlp
 # --------------------------------------------------------------------------
 
-def comprobar_modulo_cookies() -> None:
-    """
-    Falla con un mensaje explicito si el modulo compartido no se importo.
-
-    Se llama antes de cualquier operacion de red, para no terminar en un
-    403 sin causa aparente.
-    """
-    if aplicar_cookies is None:
-        raise ErrorDependencia(MENSAJE_SIN_MODULO) from _ERROR_IMPORTACION
-
-
-def _opciones(extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def _opciones(
+    extra: Mapping[str, Any] | None = None,
+    navegador: str = NAVEGADORES[0],
+) -> dict[str, Any]:
     """Opciones base de yt-dlp, ya con la fuente de cookies inyectada."""
-    comprobar_modulo_cookies()
+    if config.asegurar_path_binarios() is None:
+        log.warning(
+            "No se encontro deno. YouTube puede no ofrecer el audio. "
+            "Reinstale las dependencias con uv sync."
+        )
     opciones: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -124,7 +103,7 @@ def _opciones(extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
     }
     if extra:
         opciones.update(extra)
-    return aplicar_cookies(opciones)
+    return aplicar_cookies(opciones, navegador)
 
 
 class _RegistroSilencioso:
@@ -148,10 +127,10 @@ class _RegistroSilencioso:
 # Traduccion de errores
 # --------------------------------------------------------------------------
 
-_SENALES_FIREFOX = (
-    "could not copy firefox",
+_SENALES_BLOQUEO = (
+    "could not copy",
+    "cookies database",
     "database is locked",
-    "unable to open cookies database",
     "failed to read cookies",
     "failed to load cookies",
 )
@@ -166,7 +145,7 @@ _SENALES_SESION = (
 )
 
 
-def _traducir_error(e: Exception) -> Exception:
+def _traducir_error(e: Exception, navegador: str = NAVEGADORES[0]) -> Exception:
     """
     Convierte un fallo de yt-dlp en el error especifico que corresponde.
 
@@ -175,16 +154,28 @@ def _traducir_error(e: Exception) -> Exception:
     """
     texto = str(e).lower()
 
-    # CookieLoadError solo se lanza al abrir la fuente de cookies, y su
-    # mensaje ('failed to load cookies') no dice nada util por si solo. El
-    # caso frecuente es Firefox abierto, que bloquea su base de datos.
-    if CookieLoadError is not None and isinstance(e, CookieLoadError):
-        return ErrorCookies(MENSAJE_FIREFOX)
+    def cookies(plantilla: str) -> ErrorCookies:
+        return ErrorCookies(
+            plantilla.format(
+                navegador=navegador.capitalize(), archivo=ARCHIVO_COOKIES, detalle=e
+            )
+        )
 
-    if any(s in texto for s in _SENALES_FIREFOX):
-        return ErrorCookies(MENSAJE_FIREFOX)
+    # CookieLoadError solo se lanza al abrir la fuente de cookies, y su
+    # mensaje ('failed to load cookies') no dice nada util por si solo. Lo
+    # habitual es que el navegador no este instalado o tenga su base de
+    # datos bloqueada.
+    if CookieLoadError is not None and isinstance(e, CookieLoadError):
+        return cookies(MENSAJE_BLOQUEO)
+
+    if any(s in texto for s in _SENALES_BLOQUEO):
+        return cookies(MENSAJE_BLOQUEO)
     if any(s in texto for s in _SENALES_SESION):
-        return ErrorCookies(MENSAJE_COOKIES_VENCIDAS)
+        # El archivo exportado tiene prioridad sobre el navegador, asi que
+        # si existe es la sesion que YouTube acaba de rechazar.
+        if ARCHIVO_COOKIES.is_file():
+            return cookies(MENSAJE_COOKIES_VENCIDAS)
+        return cookies(MENSAJE_SESION)
     if "video unavailable" in texto or "private video" in texto:
         return ErrorVideo("El video no esta disponible o es privado.")
     if "members-only" in texto:
@@ -397,18 +388,19 @@ def pistas_desde_descripcion(descripcion: str) -> list[Pista]:
 def obtener_metadatos(
     url: str,
     progreso: FuncionProgreso | None = None,
+    navegador: str = NAVEGADORES[0],
 ) -> MetadatosVideo:
     """Consulta la ficha del video sin descargar el audio."""
     if progreso:
         progreso(Avance("metadatos", None, "Consultando el video"))
 
-    opciones = _opciones({"skip_download": True})
+    opciones = _opciones({"skip_download": True}, navegador)
 
     try:
         with yt_dlp.YoutubeDL(opciones) as ydl:
             info = ydl.extract_info(url, download=False)
     except yt_dlp.utils.YoutubeDLError as e:
-        raise _traducir_error(e) from e
+        raise _traducir_error(e, navegador) from e
 
     if not info:
         raise ErrorVideo("yt-dlp no devolvio informacion del video.")
@@ -464,6 +456,7 @@ def descargar_audio(
     progreso: FuncionProgreso | None = None,
     cancelado: threading.Event | None = None,
     usar_cache: bool = True,
+    navegador: str = NAVEGADORES[0],
 ) -> Path:
     """
     Trae el audio del video a la cache y devuelve su ruta.
@@ -505,7 +498,8 @@ def descargar_audio(
             "outtmpl": str(destino / "%(id)s.%(ext)s"),
             "progress_hooks": [enganche],
             "overwrites": True,
-        }
+        },
+        navegador,
     )
 
     if progreso:
@@ -517,7 +511,7 @@ def descargar_audio(
     except Cancelado:
         raise
     except yt_dlp.utils.YoutubeDLError as e:
-        raise _traducir_error(e) from e
+        raise _traducir_error(e, navegador) from e
 
     archivo = _audio_en_cache(destino)
     if archivo is None:

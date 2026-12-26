@@ -2,7 +2,7 @@
 Pruebas de la traduccion de fallos a mensajes accionables.
 
 La diferencia entre un programa usable y uno que no lo es suele estar
-aqui: que el usuario lea "cierre Firefox" en vez de una traza de yt-dlp.
+aqui: que el usuario lea "inicie sesion con Brave" en vez de una traza de yt-dlp.
 """
 
 from __future__ import annotations
@@ -18,17 +18,39 @@ class FalloFalso(Exception):
     """Sustituto de yt_dlp.utils.DownloadError para las pruebas."""
 
 
-def test_base_de_cookies_bloqueada_por_firefox():
-    error = descarga._traducir_error(
-        FalloFalso("ERROR: Could not copy Firefox cookie database: database is locked")
-    )
+@pytest.fixture(autouse=True)
+def sin_archivo_de_cookies(monkeypatch, tmp_path):
+    """Los mensajes dependen de que exista cookies.txt en el equipo."""
+    monkeypatch.setattr(descarga, "ARCHIVO_COOKIES", tmp_path / "cookies.txt")
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "ERROR: Could not copy Firefox cookie database: database is locked",
+        'could not find firefox cookies database in "/home/x"',
+    ],
+)
+def test_cookies_del_navegador_ilegibles(texto):
+    error = descarga._traducir_error(FalloFalso(texto), "firefox")
 
     assert isinstance(error, ErrorCookies)
     assert "Firefox" in str(error)
     assert "cookies.txt" in str(error)
 
 
+def test_sin_sesion_nombra_el_navegador_elegido():
+    error = descarga._traducir_error(
+        FalloFalso("ERROR: Sign in to confirm you're not a bot"), "vivaldi"
+    )
+
+    assert isinstance(error, ErrorCookies)
+    assert "Vivaldi" in str(error)
+    assert "--navegador" in str(error)
+
+
 def test_cookies_vencidas():
+    descarga.ARCHIVO_COOKIES.touch()
     error = descarga._traducir_error(
         FalloFalso("ERROR: Sign in to confirm you're not a bot")
     )
@@ -55,18 +77,6 @@ def test_fallo_desconocido_queda_como_error_de_video():
 
     assert isinstance(error, ErrorVideo)
     assert "algo raro paso" in str(error)
-
-
-def test_sin_modulo_de_cookies_el_mensaje_trae_la_ruta(monkeypatch):
-    """El fallo debe decir donde se esperaba el archivo, no un 403 confuso."""
-    monkeypatch.setattr(descarga, "aplicar_cookies", None)
-
-    with pytest.raises(ErrorDependencia) as capturado:
-        descarga.comprobar_modulo_cookies()
-
-    mensaje = str(capturado.value)
-    assert "comun/yt_cookies.py" in mensaje
-    assert "PYTHONPATH" in mensaje
 
 
 def test_todos_los_errores_previstos_comparten_raiz():
@@ -128,11 +138,13 @@ def test_cookie_load_error_se_traduce_aunque_el_texto_no_diga_nada():
     """
     Regresion: CookieLoadError no desciende de DownloadError, asi que
     escapaba sin traducir, y su mensaje ('failed to load cookies') no
-    explica que la causa habitual es Firefox abierto.
+    explica que el problema esta en el navegador elegido.
     """
     from yt_dlp.cookies import CookieLoadError
 
-    error = descarga._traducir_error(CookieLoadError("failed to load cookies"))
+    error = descarga._traducir_error(
+        CookieLoadError("failed to load cookies"), "firefox"
+    )
 
     assert isinstance(error, ErrorCookies)
     assert "Firefox" in str(error)

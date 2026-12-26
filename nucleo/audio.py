@@ -172,7 +172,7 @@ def calcular_ventanas(
     """
     Reparte el tramo pedido en ventanas solapadas.
 
-    El paso menor que el largo es lo que da el solapamiento: con 12 y 6,
+    El paso menor que el largo es lo que da el solapamiento: con 10 y 5,
     cada instante del audio cae dentro de dos ventanas, y asi ninguna
     frase del hablante puede tapar por completo un fragmento de musica.
 

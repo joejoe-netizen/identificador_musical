@@ -372,7 +372,7 @@ def segundos_de_huella(ventanas: Sequence[Ventana]) -> int:
 
     Por defecto toma solo los 10 segundos centrales de cada archivo y
     descarta el resto sin avisar. Aqui se le pide la ventana entera, sin
-    pasar del maximo que Shazam reconoce.
+    pasar del maximo fiable.
 
     Funcion pura.
     """

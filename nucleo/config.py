@@ -16,6 +16,7 @@ import logging
 import logging.handlers
 import os
 import shutil
+import sys
 import tempfile
 import tomllib
 from collections.abc import Iterator, Mapping
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .modelos import ErrorEsperado
+from .yt_cookies import NAVEGADORES
 
 log = logging.getLogger(__name__)
 
@@ -49,10 +51,10 @@ MODELOS_DEMUCS: tuple[str, ...] = ("htdemucs", "htdemucs_ft", "mdx_extra", "mdx_
 # Ajustes
 # --------------------------------------------------------------------------
 
-# Tramo mas largo que Shazam reconoce en una sola consulta. Medido: hasta 14
-# segundos responde con normalidad y desde 15 no devuelve ninguna
-# coincidencia, ni con la cancion limpia. Se deja margen.
-VENTANA_MAXIMA_S = 12.0
+# Tramo mas largo que conviene enviar a Shazam en una sola consulta. Medido:
+# desde 15 segundos no devuelve ninguna coincidencia, ni con la cancion
+# limpia, y con 12 llega a dar otra cancion en ventanas que con 10 acierta.
+VENTANA_MAXIMA_S = 10.0
 
 
 @dataclass(slots=True)
@@ -64,8 +66,8 @@ class Ajustes:
     panel de opciones de la interfaz.
     """
 
-    ventana_s: float = 12.0
-    paso_s: float = 6.0
+    ventana_s: float = VENTANA_MAXIMA_S
+    paso_s: float = 5.0
     desde_s: float = 0.0
     hasta_s: float | None = None
     max_ventanas: int = 12
@@ -77,6 +79,8 @@ class Ajustes:
     retroceso_base_s: float = 2.0
     min_coincidencias_corte: int = 2
     usar_descripcion: bool = True
+    # Navegador con la sesion de YouTube iniciada. Ver yt_cookies.py.
+    navegador_cookies: str = NAVEGADORES[0]
     usar_cache: bool = True
     depuracion: bool = False
     nivel_log: str = "INFO"
@@ -107,7 +111,7 @@ class Ajustes:
         copia.ventana_s = max(3.0, copia.ventana_s)
         if copia.ventana_s > VENTANA_MAXIMA_S:
             log.warning(
-                "Shazam no reconoce ventanas de mas de %.0f s. Se usa ese largo "
+                "Shazam pierde fiabilidad con ventanas de mas de %.0f s. Se usa ese largo "
                 "en lugar de %.1f s.",
                 VENTANA_MAXIMA_S,
                 copia.ventana_s,
@@ -134,6 +138,14 @@ class Ajustes:
                 copia.modelo_demucs,
             )
             copia.modelo_demucs = "htdemucs"
+
+        if copia.navegador_cookies not in NAVEGADORES:
+            log.warning(
+                "Navegador desconocido: %s. Se usa %s.",
+                copia.navegador_cookies,
+                NAVEGADORES[0],
+            )
+            copia.navegador_cookies = NAVEGADORES[0]
 
         return copia
 
@@ -208,6 +220,35 @@ def guardar_ajustes(ajustes: Ajustes, ruta: Path | None = None) -> Path:
     temporal.write_text(_serializar(ajustes), encoding="utf-8")
     temporal.replace(destino)
     return destino
+
+
+# --------------------------------------------------------------------------
+# Binarios del entorno
+# --------------------------------------------------------------------------
+
+def asegurar_path_binarios() -> str | None:
+    """
+    Antepone el directorio de ejecutables del entorno virtual al PATH.
+
+    yt-dlp necesita deno para resolver los desafios del reproductor de
+    YouTube. Sin el, la lista de formatos sale truncada y puede no haber
+    pista de audio.
+
+    El paquete deno de PyPI instala su binario en <prefijo>/bin, que solo
+    esta en el PATH con `uv run`. Al arrancar desde un acceso directo del
+    escritorio no lo estaria, por lo que se inserta aqui.
+
+    Returns:
+        La ruta de deno, o None si no esta instalado.
+    """
+    directorio = Path(sys.prefix) / "bin"
+    if directorio.is_dir():
+        actual = os.environ.get("PATH", "")
+        partes = actual.split(os.pathsep) if actual else []
+        if str(directorio) not in partes:
+            os.environ["PATH"] = os.pathsep.join([str(directorio), *partes])
+
+    return shutil.which("deno")
 
 
 # --------------------------------------------------------------------------

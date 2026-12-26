@@ -162,7 +162,9 @@ def ejecutar(
 
     # ---- Origen -----------------------------------------------------
     if descarga.es_url(origen):
-        metadatos = descarga.obtener_metadatos(origen, progreso)
+        metadatos = descarga.obtener_metadatos(
+            origen, progreso, ajustes.navegador_cookies
+        )
         revisar()
 
         declaradas = _desde_descripcion(metadatos)
@@ -194,7 +196,11 @@ def ejecutar(
             candidatas = declaradas
 
         ruta_fuente = descarga.descargar_audio(
-            metadatos, progreso, cancelado, ajustes.usar_cache
+            metadatos,
+            progreso,
+            cancelado,
+            ajustes.usar_cache,
+            ajustes.navegador_cookies,
         )
         clave = metadatos.id
     else:

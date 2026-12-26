@@ -6,7 +6,7 @@ Expone la misma funcionalidad que la ventana grafica y esta pensada para
 encadenarse con otras herramientas.
 
 Uso:
-    uv run cli.py URL --ventana 12 --paso 6 --desde 0 --hasta 60 --json
+    uv run cli.py URL --ventana 10 --paso 5 --desde 0 --hasta 60 --json
 
 Codigos de salida:
     0  se identifico al menos una pista
@@ -33,6 +33,7 @@ from nucleo.modelos import (
     Resultado,
     formatear_duracion,
 )
+from nucleo.yt_cookies import NAVEGADORES
 
 log = logging.getLogger("cli")
 
@@ -63,7 +64,7 @@ def construir_parser(por_defecto: Ajustes) -> argparse.ArgumentParser:
         type=float,
         default=por_defecto.ventana_s,
         metavar="SEGUNDOS",
-        help="Largo de cada ventana enviada a Shazam, de 3 a 12.",
+        help="Largo de cada ventana enviada a Shazam, de 3 a 10.",
     )
     parser.add_argument(
         "--paso",
@@ -117,6 +118,12 @@ def construir_parser(por_defecto: Ajustes) -> argparse.ArgumentParser:
         help="No usa la ficha musical que declara el video como atajo.",
     )
     parser.add_argument(
+        "--navegador",
+        choices=NAVEGADORES,
+        default=por_defecto.navegador_cookies,
+        help="Navegador con la sesion de YouTube iniciada.",
+    )
+    parser.add_argument(
         "--sin-cache",
         action="store_true",
         help="Vuelve a descargar y a separar aunque exista copia en la cache.",
@@ -161,6 +168,7 @@ def ajustes_desde_argumentos(args: argparse.Namespace, base: Ajustes) -> Ajustes
         retroceso_base_s=base.retroceso_base_s,
         min_coincidencias_corte=base.min_coincidencias_corte,
         usar_descripcion=not args.sin_descripcion,
+        navegador_cookies=args.navegador,
         usar_cache=not args.sin_cache,
         depuracion=args.depurar,
         nivel_log="DEBUG" if args.depurar else base.nivel_log,

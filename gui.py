@@ -81,6 +81,7 @@ from nucleo.modelos import (
     Resultado,
     formatear_duracion,
 )
+from nucleo.yt_cookies import NAVEGADORES
 
 log = logging.getLogger("gui")
 
@@ -355,6 +356,9 @@ class Ventana(QMainWindow):
         self.op_modelo = QComboBox()
         self.op_modelo.addItems(config.MODELOS_DEMUCS)
 
+        self.op_navegador = QComboBox()
+        self.op_navegador.addItems(NAVEGADORES)
+
         self.op_forzar_separacion = QCheckBox(
             "Separar desde el inicio, sin probar el audio original"
         )
@@ -380,11 +384,14 @@ class Ventana(QMainWindow):
         rejilla.addWidget(QLabel("Modelo de separacion:"), 2, 2)
         rejilla.addWidget(self.op_modelo, 2, 3)
 
-        rejilla.addWidget(self.op_forzar_separacion, 3, 0, 1, 2)
-        rejilla.addWidget(self.op_cpu, 3, 2, 1, 2)
-        rejilla.addWidget(self.op_descripcion, 4, 0, 1, 2)
-        rejilla.addWidget(self.op_cache, 4, 2, 1, 2)
-        rejilla.addWidget(self.op_depurar, 5, 0, 1, 2)
+        rejilla.addWidget(QLabel("Usar la sesion de YouTube de:"), 3, 0)
+        rejilla.addWidget(self.op_navegador, 3, 1)
+
+        rejilla.addWidget(self.op_forzar_separacion, 4, 0, 1, 2)
+        rejilla.addWidget(self.op_cpu, 4, 2, 1, 2)
+        rejilla.addWidget(self.op_descripcion, 5, 0, 1, 2)
+        rejilla.addWidget(self.op_cache, 5, 2, 1, 2)
+        rejilla.addWidget(self.op_depurar, 6, 0, 1, 2)
 
         rejilla.setColumnStretch(1, 1)
         rejilla.setColumnStretch(3, 1)
@@ -539,6 +546,8 @@ class Ventana(QMainWindow):
         self.op_max.setValue(ajustes.max_ventanas)
         indice = self.op_modelo.findText(ajustes.modelo_demucs)
         self.op_modelo.setCurrentIndex(max(0, indice))
+        indice = self.op_navegador.findText(ajustes.navegador_cookies)
+        self.op_navegador.setCurrentIndex(max(0, indice))
         self.op_forzar_separacion.setChecked(ajustes.forzar_separacion)
         self.op_cpu.setChecked(ajustes.forzar_cpu)
         self.op_descripcion.setChecked(ajustes.usar_descripcion)
@@ -562,6 +571,7 @@ class Ventana(QMainWindow):
             retroceso_base_s=self.ajustes.retroceso_base_s,
             min_coincidencias_corte=self.ajustes.min_coincidencias_corte,
             usar_descripcion=self.op_descripcion.isChecked(),
+            navegador_cookies=self.op_navegador.currentText(),
             usar_cache=self.op_cache.isChecked(),
             depuracion=self.op_depurar.isChecked(),
             nivel_log="DEBUG" if self.op_depurar.isChecked() else "INFO",

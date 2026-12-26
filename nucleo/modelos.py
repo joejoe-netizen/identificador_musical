@@ -128,7 +128,7 @@ class ErrorCookies(ErrorEsperado):
 
 
 class ErrorDependencia(ErrorEsperado):
-    """Falta un componente externo: ffmpeg, demucs o el modulo comun."""
+    """Falta un componente externo: ffmpeg o demucs."""
 
 
 class ErrorAudio(ErrorEsperado):
