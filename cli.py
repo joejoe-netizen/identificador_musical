@@ -63,7 +63,7 @@ def construir_parser(por_defecto: Ajustes) -> argparse.ArgumentParser:
         type=float,
         default=por_defecto.ventana_s,
         metavar="SEGUNDOS",
-        help="Largo de cada ventana enviada a Shazam.",
+        help="Largo de cada ventana enviada a Shazam, de 3 a 12.",
     )
     parser.add_argument(
         "--paso",
@@ -201,12 +201,18 @@ def imprimir_resultado(resultado: Resultado) -> None:
             detalles.append(f"sello: {pista.sello}")
         if detalles:
             print("   " + ", ".join(detalles), file=salida)
-        print(
-            f"   coincidencias: {agregada.coincidencias}"
-            f" | segundos: {agregada.segundos_texto or 'n/d'}"
-            f" | fuente: {agregada.fuentes_texto}",
-            file=salida,
-        )
+        if agregada.coincidencias:
+            print(
+                f"   coincidencias: {agregada.coincidencias}"
+                f" | segundos: {agregada.segundos_texto or 'n/d'}"
+                f" | fuente: {agregada.fuentes_texto}",
+                file=salida,
+            )
+        else:
+            print(
+                "   candidata sin confirmar, leida de la descripcion",
+                file=salida,
+            )
         if pista.url_shazam:
             print(f"   {pista.url_shazam}", file=salida)
         print(file=salida)
@@ -273,9 +279,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         print(resultado.a_json())
-        return SALIDA_OK if resultado.hay_pistas else SALIDA_ERROR
+        return SALIDA_OK if resultado.identificada else SALIDA_ERROR
 
-    if not resultado.hay_pistas:
+    if not resultado.identificada:
+        if resultado.hay_pistas:
+            imprimir_resultado(resultado)
         print(MENSAJE_SIN_COINCIDENCIAS, file=sys.stderr)
         return SALIDA_ERROR
 

@@ -43,16 +43,17 @@ from .reconocimiento import (
     agregar,
     fusionar,
     hay_suficiente,
+    incorporar_candidatas,
     reconocer_ventanas,
+    umbral_corte,
 )
 
 log = logging.getLogger(__name__)
 
 MENSAJE_SIN_COINCIDENCIAS = (
     "No se identifico ninguna pista.\n"
-    "Puede probar con un rango de tiempo distinto, con ventanas mas largas "
-    "o con un paso menor. Si la voz tapa la musica casi todo el tiempo, "
-    "aumentar el largo de ventana a 20 segundos suele ayudar."
+    "Puede acotar el rango al tramo donde la musica se oye mas limpia, o "
+    "usar un paso menor junto con un tope de ventanas mas alto."
 )
 
 
@@ -166,13 +167,11 @@ def ejecutar(
 
         declaradas = _desde_descripcion(metadatos)
         if declaradas and ajustes.usar_descripcion and not ajustes.forzar_separacion:
-            # Solo una ficha completa justifica saltarse el analisis. Una
-            # linea de la descripcion con el titulo suelto y sin artista es
-            # una pista demasiado floja para darla por buena, asi que se
-            # conserva como candidata y el analisis sigue igual.
-            fuerte = any(
-                a.pista.titulo and a.pista.artista for a in declaradas
-            )
+            # Solo los campos track y artist de yt-dlp justifican saltarse
+            # el analisis. El texto libre de la descripcion se presta a
+            # falsos positivos ('Tema: aprender Python de cero'), asi que
+            # se conserva como candidata y el analisis sigue igual.
+            fuerte = metadatos.ficha_completa
         else:
             fuerte = False
 
@@ -266,6 +265,7 @@ def ejecutar(
         avisar(
             Avance("audio", 1.0, f"Audio listo: {len(ventanas)} ventanas")
         )
+        umbral = umbral_corte(ajustes.min_coincidencias_corte, len(ventanas))
 
         def consultar(ruta: Path, fuente: str, prefijo: str) -> list[PistaAgregada]:
             """Trocea una fuente, la consulta y devuelve lo agregado."""
@@ -284,7 +284,7 @@ def ejecutar(
         if not ajustes.forzar_separacion:
             log.info("Etapa 1: consultando el audio original.")
             acumulado = consultar(preparado, "original", "orig")
-            if hay_suficiente(acumulado, ajustes.min_coincidencias_corte):
+            if hay_suficiente(acumulado, umbral):
                 fuente_resuelta = "original"
                 log.info("Identificado sin necesidad de separar.")
         else:
@@ -308,7 +308,7 @@ def ejecutar(
             acumulado = fusionar(
                 acumulado, consultar(stems["no_vocals"], "no_vocals", "inst")
             )
-            if hay_suficiente(acumulado, ajustes.min_coincidencias_corte):
+            if hay_suficiente(acumulado, umbral):
                 fuente_resuelta = "no_vocals"
 
             # ---- Etapa 3: stem de voces -----------------------------
@@ -324,12 +324,12 @@ def ejecutar(
                 if acumulado:
                     fuente_resuelta = acumulado[0].fuentes[0]
 
-    if candidatas:
-        acumulado = fusionar(acumulado, candidatas)
-
     if fuente_resuelta is None and acumulado:
         # Hubo coincidencias, pero ninguna llego al umbral de corte.
         fuente_resuelta = acumulado[0].fuentes[0]
+
+    # Al final, para que una candidata nunca figure como fuente resuelta.
+    acumulado = incorporar_candidatas(acumulado, candidatas)
 
     resultado = Resultado(
         origen=origen,
@@ -340,7 +340,7 @@ def ejecutar(
         duracion_s=time.monotonic() - comenzado,
     )
 
-    if resultado.hay_pistas:
+    if resultado.identificada:
         log.info(
             "Resultado: %s (%d coincidencias) en %.1f s.",
             resultado.pistas[0].pista.etiqueta,

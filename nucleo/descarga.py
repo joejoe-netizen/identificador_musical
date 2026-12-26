@@ -279,6 +279,16 @@ def pistas_desde_metadatos(info: Mapping[str, Any]) -> list[Pista]:
     ]
 
 
+def tiene_ficha_completa(info: Mapping[str, Any]) -> bool:
+    """
+    Indica si yt-dlp entrego la cancion con titulo y artista propios.
+
+    Es la unica declaracion que justifica saltarse el analisis. No basta
+    con 'creator', que YouTube rellena con los titulares de derechos.
+    """
+    return all((info.get(campo) or "").strip() for campo in ("track", "artist"))
+
+
 # Prefijos con que suele anunciarse la cancion en una descripcion.
 _PREFIJOS = (
     "musica",
@@ -422,6 +432,7 @@ def obtener_metadatos(
         duracion_s=float(info.get("duration") or 0.0),
         fecha_subida=info.get("upload_date") or "",
         pistas_declaradas=declaradas,
+        ficha_completa=tiene_ficha_completa(info),
     )
 
     log.info(

@@ -281,6 +281,9 @@ class MetadatosVideo:
     duracion_s: float = 0.0
     fecha_subida: str = ""
     pistas_declaradas: list[Pista] = field(default_factory=list)
+    # True solo si yt-dlp entrego los campos track y artist. Lo que se lee
+    # del texto libre de la descripcion nunca la activa.
+    ficha_completa: bool = False
 
     def a_dict(self) -> dict[str, Any]:
         return {
@@ -320,6 +323,18 @@ class Resultado:
         return bool(self.pistas)
 
     @property
+    def identificada(self) -> bool:
+        """
+        Indica si alguna pista esta respaldada por Shazam o por la ficha.
+
+        Las candidatas leidas de la descripcion llevan cero coincidencias:
+        se muestran, pero no cuentan como identificacion.
+        """
+        return self.desde_descripcion or any(
+            p.coincidencias > 0 for p in self.pistas
+        )
+
+    @property
     def mejor(self) -> PistaAgregada | None:
         return self.pistas[0] if self.pistas else None
 
@@ -331,6 +346,7 @@ class Resultado:
             "video": self.metadatos.a_dict() if self.metadatos else None,
             "fuente_resuelta": self.fuente_resuelta,
             "desde_descripcion": self.desde_descripcion,
+            "identificada": self.identificada,
             "ventanas_consultadas": self.ventanas_consultadas,
             "duracion_analisis_s": round(self.duracion_s, 2),
             "pistas": [p.a_dict() for p in self.pistas],

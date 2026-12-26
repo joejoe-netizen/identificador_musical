@@ -10,8 +10,10 @@ El analisis es escalonado, de menor a mayor costo, y se detiene en cuanto
 una etapa resuelve la identificacion:
 
 1. **Ficha musical del video.** yt-dlp expone los campos que YouTube
-   completa cuando su sistema de derechos reconoce la cancion. Si estan,
-   no se descarga ni se procesa nada.
+   completa cuando su sistema de derechos reconoce la cancion. Si estan
+   el titulo y el artista, no se descarga ni se procesa nada. Lo que
+   parezca una cancion en el texto libre de la descripcion solo se lista
+   al final como candidata sin confirmar, y nunca detiene el analisis.
 2. **Audio original.** Se trocea en ventanas solapadas y se consultan a
    Shazam. Si el hablante deja pausas, aqui ya suele haber coincidencia.
 3. **Pista instrumental.** Demucs separa voz e instrumental
@@ -25,7 +27,12 @@ se ordenan por numero de ventanas coincidentes.
 
 El muestreo es por ventanas solapadas: 12 segundos de largo con paso de 6
 por defecto, de manera que cada instante del audio cae dentro de dos
-consultas distintas.
+consultas distintas. La ventana no puede pasar de 12 segundos: Shazam deja
+de reconocer las huellas de 15 segundos o mas, asi que un valor mayor se
+reduce a 12.
+
+Cada etapa se da por resuelta con dos ventanas coincidentes, o con una si
+el audio es tan corto que solo produce una.
 
 ## Requisitos
 
@@ -54,20 +61,20 @@ Consola:
 
 ```bash
 uv run cli.py https://www.youtube.com/shorts/XXXXXXXXXXX
-uv run cli.py video.mp4 --ventana 20 --paso 5 --desde 30 --hasta 90
+uv run cli.py video.mp4 --ventana 10 --paso 5 --desde 30 --hasta 90
 uv run cli.py URL --json | jq '.pistas[0].pista.etiqueta'
 uv run cli.py --limpiar-cache todo
 ```
 
-Codigos de salida: `0` identificado, `1` sin coincidencias o error
-previsto, `2` interrumpido, `3` error inesperado.
+Codigos de salida: `0` identificado, `1` sin coincidencias (aunque haya
+candidatas sin confirmar) o error previsto, `2` interrumpido, `3` error inesperado.
 
 ## Opciones utiles
 
 | Opcion | Para que sirve |
 | --- | --- |
-| `--ventana` | Ventanas mas largas ayudan cuando la voz tapa casi todo. |
-| `--paso` | Un paso menor cubre mejor, a costa de mas consultas. |
+| `--ventana` | Largo de cada consulta, de 3 a 12 segundos. |
+| `--paso` | Un paso menor da mas intentos. Suba tambien `--max-ventanas`. |
 | `--desde` / `--hasta` | Analiza solo un tramo del video. |
 | `--max-ventanas` | Tope de consultas por etapa, repartidas por todo el tramo. |
 | `--forzar-separacion` | Separa desde el inicio, sin probar el audio original. |
@@ -123,5 +130,5 @@ red.
   `~/.config/yt-dlp/cookies.txt`.
 - **"YouTube rechazo la sesion"**: las cookies caducaron. Vuelva a
   exportarlas desde una sesion iniciada.
-- **Sin coincidencias**: pruebe con `--ventana 20`, con un `--paso` menor
-  o acotando el rango al tramo donde la musica se oye mas limpia.
+- **Sin coincidencias**: acote el rango al tramo donde la musica se oye
+  mas limpia, o use un `--paso` menor junto con un `--max-ventanas` mayor.

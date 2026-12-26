@@ -343,7 +343,7 @@ class Ventana(QMainWindow):
             caja.setDecimals(1)
             return caja
 
-        self.op_ventana = spin(3.0, 60.0, 1.0, " s")
+        self.op_ventana = spin(3.0, config.VENTANA_MAXIMA_S, 1.0, " s")
         self.op_paso = spin(1.0, 60.0, 1.0, " s")
         self.op_desde = spin(0.0, 86400.0, 5.0, " s")
         self.op_hasta = spin(0.0, 86400.0, 5.0, " s")
@@ -737,6 +737,12 @@ class Ventana(QMainWindow):
                 "Pista declarada por el video. No fue necesario procesar el "
                 "audio."
             )
+        elif not resultado.identificada:
+            resumen = (
+                "Shazam no hallo coincidencias. Se muestran "
+                f"{len(resultado.pistas)} candidata(s) sin confirmar, leidas "
+                "de la descripcion."
+            )
         else:
             resumen = (
                 f"{len(resultado.pistas)} pista(s) en "
@@ -828,10 +834,13 @@ class Ventana(QMainWindow):
             lineas.append(f"Genero: {pista.genero}")
         if pista.isrc:
             lineas.append(f"ISRC: {pista.isrc}")
-        lineas.append(
-            f"Coincidencias: {agregada.coincidencias} "
-            f"({agregada.fuentes_texto})"
-        )
+        if agregada.coincidencias:
+            lineas.append(
+                f"Coincidencias: {agregada.coincidencias} "
+                f"({agregada.fuentes_texto})"
+            )
+        else:
+            lineas.append("Candidata sin confirmar, leida de la descripcion")
         if agregada.segundos:
             lineas.append(f"Segundos: {agregada.segundos_texto}")
         self.detalle_datos.setText("\n".join(lineas))

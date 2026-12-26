@@ -49,6 +49,12 @@ MODELOS_DEMUCS: tuple[str, ...] = ("htdemucs", "htdemucs_ft", "mdx_extra", "mdx_
 # Ajustes
 # --------------------------------------------------------------------------
 
+# Tramo mas largo que Shazam reconoce en una sola consulta. Medido: hasta 14
+# segundos responde con normalidad y desde 15 no devuelve ninguna
+# coincidencia, ni con la cancion limpia. Se deja margen.
+VENTANA_MAXIMA_S = 12.0
+
+
 @dataclass(slots=True)
 class Ajustes:
     """
@@ -99,6 +105,14 @@ class Ajustes:
             raise ErrorEsperado("El paso de ventana debe ser mayor que cero.")
         # Shazam necesita unos segundos de audio para generar la huella.
         copia.ventana_s = max(3.0, copia.ventana_s)
+        if copia.ventana_s > VENTANA_MAXIMA_S:
+            log.warning(
+                "Shazam no reconoce ventanas de mas de %.0f s. Se usa ese largo "
+                "en lugar de %.1f s.",
+                VENTANA_MAXIMA_S,
+                copia.ventana_s,
+            )
+            copia.ventana_s = VENTANA_MAXIMA_S
         # Un paso mayor que la ventana dejaria huecos sin analizar.
         copia.paso_s = min(copia.paso_s, copia.ventana_s)
         copia.desde_s = max(0.0, copia.desde_s)

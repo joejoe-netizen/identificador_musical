@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
+import re
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from .config import VENTANA_MAXIMA_S
 from .modelos import (
     Avance,
     Cancelado,
@@ -29,6 +32,7 @@ from .modelos import (
     Pista,
     PistaAgregada,
     Ventana,
+    normalizar_texto,
 )
 
 log = logging.getLogger(__name__)
@@ -288,6 +292,53 @@ def hay_suficiente(pistas: Sequence[PistaAgregada], minimo: int) -> bool:
     return bool(pistas) and pistas[0].coincidencias >= minimo
 
 
+def umbral_corte(minimo: int, ventanas: int) -> int:
+    """
+    Coincidencias que bastan para parar, segun las ventanas disponibles.
+
+    Un audio corto produce una sola ventana. Exigirle dos coincidencias lo
+    mandaria siempre a la separacion, aunque ya estuviera identificado.
+    """
+    return max(1, min(minimo, ventanas))
+
+
+def incorporar_candidatas(
+    pistas: Sequence[PistaAgregada], candidatas: Sequence[PistaAgregada]
+) -> list[PistaAgregada]:
+    """
+    Agrega al final las pistas leidas del texto libre de la descripcion.
+
+    No suman coincidencias ni alteran el orden de lo que hallo Shazam. Si
+    una nombra la misma cancion que ya esta en la lista, en cualquier orden
+    de titulo y artista, solo se anota la descripcion como fuente.
+
+    Funcion pura.
+    """
+    def nombres(p: Pista) -> frozenset[str]:
+        # Shazam agrega sufijos como '(2022 Remaster)' al titulo.
+        sin_sufijo = (
+            re.sub(r"[(\[].*?[)\]]", " ", texto) for texto in (p.titulo, p.artista)
+        )
+        return frozenset(normalizar_texto(texto) for texto in sin_sufijo)
+
+    salida = [
+        replace(p, segundos=list(p.segundos), fuentes=list(p.fuentes))
+        for p in pistas
+    ]
+    for candidata in candidatas:
+        igual = next(
+            (p for p in salida if nombres(p.pista) == nombres(candidata.pista)),
+            None,
+        )
+        if igual is None:
+            salida.append(
+                replace(candidata, coincidencias=0, segundos=[])
+            )
+        elif "descripcion" not in igual.fuentes:
+            igual.fuentes.append("descripcion")
+    return salida
+
+
 # --------------------------------------------------------------------------
 # Consulta a Shazam
 # --------------------------------------------------------------------------
@@ -313,6 +364,20 @@ def _errores_de_red() -> tuple[type[BaseException], ...]:
     except ImportError:  # pragma: no cover
         pass
     return tuple(candidatas)
+
+
+def segundos_de_huella(ventanas: Sequence[Ventana]) -> int:
+    """
+    Largo del tramo que shazamio debe convertir en huella.
+
+    Por defecto toma solo los 10 segundos centrales de cada archivo y
+    descarta el resto sin avisar. Aqui se le pide la ventana entera, sin
+    pasar del maximo que Shazam reconoce.
+
+    Funcion pura.
+    """
+    mas_larga = max((v.duracion for v in ventanas), default=0.0)
+    return max(1, math.ceil(min(mas_larga, VENTANA_MAXIMA_S)))
 
 
 async def _consultar(
@@ -357,7 +422,9 @@ async def _reconocer(
     """Recorre las ventanas en serie. Devuelve (coincidencias, fallos)."""
     from shazamio import Shazam
 
-    shazam = Shazam()
+    shazam = Shazam(
+        segment_duration_seconds=segundos_de_huella([v for v, _ in pares])
+    )
     reintentables = _errores_de_red()
     resultados: list[Coincidencia] = []
     fallos = 0
